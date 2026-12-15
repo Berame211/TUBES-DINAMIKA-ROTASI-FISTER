@@ -1,0 +1,32 @@
+# Materi PDF milik dosen (tidak diunggah ke GitHub)
+dinamika rotasi/
+Mekanika Fluida/
+Getaran dan Gelombang/
+
+# Dikelola pada repositori terpisah (TUBES-MEKANIKA-FLUIDA)
+part2_mekanika_fluida/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# LaTeX build artifacts (PDF laporan & gambar tetap dilacak)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.lof
+*.lot
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/

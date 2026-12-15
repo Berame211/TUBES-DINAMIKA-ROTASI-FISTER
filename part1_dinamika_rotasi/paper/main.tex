@@ -1,0 +1,340 @@
+% !TEX program = pdflatex
+% Template Jurnal IEEE 2-Kolom untuk Tugas Fisika Terapan Part 1: Dinamika Rotasi
+% Kompilasi di Overleaf: unggah paper/main.tex, paper/references.bib, dan folder figures/*.pdf
+\documentclass[journal]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext}
+\usepackage[indonesian]{babel}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{microtype}
+\usepackage{balance}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../figures/}{figures/}}
+
+\begin{document}
+
+\title{Diagnostik Ketidakseimbangan dan \textit{Single-Plane Balancing} Rotor Cakram Berlubang Berbasis Simulasi Akselerometer MEMS dan Analisis FFT terhadap Standar ISO 21940-11}
+
+\author{Nama Mahasiswa 1~(NRP: 0000000001),~%
+Nama Mahasiswa 2~(NRP: 0000000002)%
+\thanks{Para penulis adalah mahasiswa Program Studi Sarjana Terapan Teknik Instrumentasi, Departemen Teknik Instrumentasi, Fakultas Vokasi, Institut Teknologi Sepuluh Nopember (ITS), Surabaya 60111, Indonesia. Tugas Mata Kuliah Fisika Terapan Part 1: Dinamika Rotasi (Dosen Pengampu: Ahmad Radhy, S.Si., M.Si.).}%
+\thanks{Kode sumber simulasi Python dan data tersedia pada repositori GitHub kelompok.}}
+
+\markboth{Fisika Terapan -- Part 1: Dinamika Rotasi, Departemen Teknik Instrumentasi ITS}%
+{Diagnostik Ketidakseimbangan dan Balancing Rotor Berlubang Berbasis MEMS \& FFT}
+
+\maketitle
+
+\begin{abstract}
+Ketidakseimbangan massa (\textit{mass unbalance}) pada komponen berputar menghasilkan gaya sentrifugal yang tumbuh secara kuadratik terhadap kecepatan sudut ($F = M e \omega^2$) dan menjadi sumber utama kerusakan bantalan pada mesin industri. Penelitian ini memodelkan dan menyimulasikan rantai pengukuran penuh untuk mendiagnosis ketidakseimbangan serta merancang \textit{single-plane balancing} pada rotor cakram Aluminium 6061 berlubang eksentrik ($R = 100\text{ mm}$, $r_h = 12\text{ mm}$, $d_h = 60\text{ mm}$) dengan komputasi Python tanpa perangkat keras fisik. Metode massa negatif dan teorema sumbu sejajar Steiner menghasilkan massa rotor $M = 1{,}25402\text{ kg}$, eksentrisitas teoretis $e_{\text{teori}} = 0{,}87662\text{ mm}$, dan momen inersia $I_O = 6{,}29445 \times 10^{-3}\text{ kg}\cdot\text{m}^2$, yang terverifikasi oleh integrasi numerik 2D polar dengan galat relatif $< 0{,}07\%$. Dinamika \textit{run-up} menuju $1500\text{ RPM}$ diselesaikan menggunakan metode Runge--Kutta orde-4 (RK4) dengan sisa relatif neraca usaha--energi sebesar $6{,}86 \times 10^{-15}$. Akuisisi data disimulasikan melalui model akselerometer MEMS virtual ($\pm 4g$, ADC 16-bit, $f_s = 1000\text{ Hz}$) yang mengandung bias nol, harmonisa $2\times\text{RPM}$, derau putih Gaussian, dan fungsi alih suspensi rig. Ekstraksi amplitudo $1\times\text{RPM}$ dengan jendela Hann dan \textit{Fast Fourier Transform} (FFT) serta regresi linear $F$ terhadap $\omega^2$ menghasilkan $e_{\text{ukur}} = (0{,}8681 \pm 0{,}0027)\text{ mm}$ ($R^2 = 0{,}99981$), hanya berselisih $-0{,}97\%$ terhadap teori. Penambahan massa penyeimbang $12{,}88\text{ g}$ pada $r_c = 85\text{ mm}$ berhasil menurunkan amplitudo getaran $1500\text{ RPM}$ sebesar $98{,}88\%$ (dari $10{,}836\text{ m/s}^2$ menjadi $0{,}122\text{ m/s}^2$) dan memindahkan kualitas rotor dari $136{,}37\text{ mm/s}$ ke $1{,}36\text{ mm/s}$, sehingga memenuhi batas kelas kualitas \textbf{ISO 21940-11 G2.5} ($\le 2{,}50\text{ mm/s}$). Evaluasi anggaran ketidakpastian berbasis \textit{Guide to the Expression of Uncertainty in Measurement} (GUM) pada $1500\text{ RPM}$ menghasilkan $e = (0{,}8766 \pm 0{,}0100)\text{ mm}$ ($u_{\text{rel}} = 1{,}15\%$), selaras dengan simulasi Monte Carlo $10\,000$ iterasi dalam selisih simpangan baku $0{,}81\%$.
+\end{abstract}
+
+\begin{IEEEkeywords}
+dinamika rotasi, ketidakseimbangan rotor, akselerometer MEMS, FFT, ISO 21940-11, single-plane balancing, ketidakpastian GUM.
+\end{IEEEkeywords}
+
+\section{Pendahuluan}
+\IEEEPARstart{D}{alam} praktik teknik instrumentasi dan pemeliharaan prediktif industri, hampir seluruh mesin berputar seperti motor listrik, kipas sentrifugal, pompa, dan drum konveyor sangat bergantung pada kestabilan dinamika rotasinya \cite{halliday2018,tiwari2022}. Apabila pusat massa sebuah rotor tidak berimpit dengan sumbu putarnya sejauh eksentrisitas $e$, setiap putaran menimbulkan gaya sentrifugal berputar sebesar $F = M e \omega^2$ yang mengguncang rumah bantalan pada frekuensi fundamental $1\times\text{RPM}$. Karena ketergantungan kuadratiknya terhadap kecepatan sudut $\omega$, cacat ketidakseimbangan yang tidak terasa pada putaran rendah dapat berubah menjadi getaran destruktif pada kecepatan kerja tinggi.
+
+Dalam perkuliahan Fisika Terapan modern, integrasi pemrograman Python dan pemodelan instrumen virtual terbukti efektif menjembatani penurunan matematis dengan realitas rantai pengukuran laboratorium \cite{tufino2024,oliveira2024}. Sementara pendekatan konvensional sering memperlakukan sensor sebagai kotak hitam penghasil angka tunggal, pendekatan berbasis rantai pengukuran menuntut pemodelan eksplisit atas sumber galat instrumen---meliputi bias nol (\textit{zero-g offset}), derau elektronik, kuantisasi \textit{analog-to-digital converter} (ADC), respons dinamis dudukan sensor, serta propagasi ketidakpastian \cite{chiominto2025,gallitto2025,gum2008}. Dalam pemantauan kondisi mesin berputar berbiaya rendah, akselerometer kapasitif berbasis \textit{Micro-Electro-Mechanical Systems} (MEMS) semakin banyak menggantikan sensor piezoelektrik karena kepekaan diagnostiknya tetap andal apabila disertai kalibrasi metrologis dan ekstraksi fitur domain waktu--frekuensi seperti \textit{Fast Fourier Transform} (FFT) \cite{rossi2023,meng2024,fidali2024,sanchez2024}.
+
+Berbeda dari studi dinamika rotasi pemula yang umum berfokus pada katrol atau bidang miring, penelitian ini mengangkat kasus industri nyata berupa \textbf{diagnostik ketidakseimbangan dan \textit{single-plane balancing} pada rotor cakram berlubang eksentrik} secara simulasi penuh di Python. Kontribusi utama makalah ini meliputi:
+\begin{enumerate}
+    \item Verifikasi ganda geometri massa (metode massa negatif dan teorema sumbu sejajar Steiner) terhadap integrasi numerik polar 2D, serta verifikasi dinamika \textit{run-up} RK4 terhadap teorema usaha--energi.
+    \item Pemodelan akselerometer MEMS virtual (terkalibrasi fungsi transfer rig suspensi lunak) dan perbandingan langsung antara ekstraksi spektral FFT dengan estimasi RMS mentah tanpa koreksi bias.
+    \item Evaluasi kepatuhan kualitas keseimbangan rotor sebelum dan sesudah \textit{balancing} terhadap standar internasional \textbf{ISO 21940-11 Kelas G2.5} \cite{iso21940}, dilengkapi anggaran ketidakpastian GUM dan validasi Monte Carlo $10\,000$ sampel.
+\end{enumerate}
+
+\section{Landasan Teori}
+
+\subsection{Pusat Massa dan Momen Inersia Benda Berlubang}
+Tinjau sebuah rotor cakram homogen bermassa jenis $\rho$, jari-jari luar $R$, dan ketebalan $h$ yang berputar pada poros $O(0,0)$. Sebuah lubang melingkar berjari-jari $r_h$ dibuat pada posisi $(d_h, 0)$ sepanjang sumbu $+x$. Dengan metode massa negatif \cite{halliday2018}, massa cakram utuh adalah $M_0 = \rho \pi R^2 h$ dan massa lubang fiktif adalah $m_h = \rho \pi r_h^2 h$, sehingga massa bersih rotor menjadi:
+\begin{equation}
+M = M_0 - m_h = \rho \pi h \left(R^2 - r_h^2\right).
+\label{eq:massa_bersih}
+\end{equation}
+Karena simetri terhadap sumbu-$x$ ($y_{\text{cm}} = 0$), pergeseran pusat massa $x_{\text{cm}}$ menjauhi lubang dan eksentrisitas $e_{\text{teori}}$ dirumuskan sebagai:
+\begin{equation}
+x_{\text{cm}} = \frac{M_0(0) - m_h d_h}{M_0 - m_h} = -\frac{m_h d_h}{M},\; e_{\text{teori}} = |x_{\text{cm}}|.
+\label{eq:pusat_massa}
+\end{equation}
+Besaran ketidakseimbangan statis teoretis didefinisikan sebagai $U_{\text{teori}} = M e_{\text{teori}} = m_h d_h$ (satuan $\text{kg}\cdot\text{m}$ atau $\text{g}\cdot\text{mm}$).
+
+Momen inersia cakram utuh terhadap poros $O$ adalah $I_0 = \frac{1}{2} M_0 R^2$. Dengan menerapkan teorema sumbu sejajar Steiner pada lubang fiktif terhadap poros $O$, $I_{h,O} = \frac{1}{2} m_h r_h^2 + m_h d_h^2$, diperoleh momen inersia rotor berlubang terhadap poros $O$ dan terhadap pusat massanya:
+\begin{equation}
+I_O = I_0 - I_{h,O}, \qquad I_{\text{cm}} = I_O - M e_{\text{teori}}^2.
+\label{eq:inersia_steiner}
+\end{equation}
+
+\subsection{Dinamika \textit{Run-Up} dan Neraca Usaha--Energi}
+Saat rotor dipercepat dari keadaan diam oleh motor penggerak bertorsi konstan $\tau_{\text{motor}}$ melawan torsi gesekan kering bantalan $\tau_f$ dan redaman viskos udara $b\omega$, hukum II Newton untuk gerak rotasi dinyatakan oleh persamaan diferensial biasa orde-1:
+\begin{equation}
+\begin{aligned}
+\frac{d\theta}{dt} &= \omega, \\
+I_O \frac{d\omega}{dt} &= \tau_{\text{net}}(\omega) = \tau_{\text{motor}} - \tau_f - b\omega.
+\end{aligned}
+\label{eq:ode_runup}
+\end{equation}
+Pada kondisi tanpa slip maupun kehilangan energi mekanik internal tambahan, usaha total torsi neto harus sama persis dengan pertambahan energi kinetik rotasi rotor:
+\begin{equation}
+\begin{aligned}
+W_{\text{net}} &= \int_{0}^{t_{\text{akhir}}} \tau_{\text{net}}(\omega)\,\omega(t)\,dt \\
+&= \Delta K_{\text{rot}} = \frac{1}{2} I_O \omega(t_{\text{akhir}})^2.
+\end{aligned}
+\label{eq:usaha_energi}
+\end{equation}
+Kesamaan \eqref{eq:usaha_energi} dimanfaatkan sebagai uji konsistensi internal solver numerik.
+
+\subsection{Gaya Ketidakseimbangan, Fungsi Alih Rig, dan \textit{Balancing}}
+Pada kecepatan sudut tunak $\omega$, eksentrisitas pusat massa menghasilkan gaya sentrifugal dengan magnitudo:
+\begin{equation}
+F = M e \omega^2 = U \omega^2.
+\label{eq:gaya_sentrifugal}
+\end{equation}
+Apabila rotor dipasang pada rig uji suspensi lunak bermassa getar efektif $m_{\text{eff}}$, frekuensi alami $\omega_n = 2\pi f_n$, dan rasio redaman $\zeta$, amplitudo percepatan tunak pada rumah bantalan untuk frekuensi eksitasi $\omega$ memenuhi hubungan fungsi alih orde-2:
+\begin{equation}
+\begin{aligned}
+a_{1\times}(\omega) &= \frac{U \omega^2}{m_{\text{eff}}} H(\omega), \\
+H(\omega) &= \frac{1}{\sqrt{\left(1 - \frac{\omega_n^2}{\omega^2}\right)^2 + \left(2\zeta\frac{\omega_n}{\omega}\right)^2}}.
+\end{aligned}
+\label{eq:fungsi_alih}
+\end{equation}
+Pada rezim superkritis ($\omega \gg \omega_n$), faktor magnifikasi dinamis $H(\omega)$ mendekati satu sehingga percepatan rumah bantalan langsung merepresentasikan gaya inersia tak seimbang.
+
+Untuk menyeimbangkan rotor dalam satu bidang (\textit{single-plane balancing}) sebagaimana lazim diterapkan pada rotor kaku berdiameter relatif tipis terhadap panjangnya \cite{gencoglu2021,davila2024}, pusat massa harus dikembalikan ke sumbu $O$. Karena lubang berada di sisi $+x$ yang menggeser pusat massa ke sisi $-x$, massa koreksi $m_c$ harus ditambahkan pada sisi $+x$ di luar area lubang (pada jari-jari $r_c > d_h + r_h$) agar menghasilkan momen lawan yang menyeimbangkan defisit massa lubang:
+\begin{equation}
+m_{c,\text{ideal}} = \frac{U_{\text{ukur}}}{r_c} = \frac{M e_{\text{ukur}}}{r_c}.
+\label{eq:massa_penyeimbang}
+\end{equation}
+Apabila pada praktik bengkel terjadi toleransi massa terpasang $\Delta m_c$ dan deviasi sudut pemasangan $\Delta\phi$, maka ketidakseimbangan sisa teoretis menjadi resultan vektor:
+\begin{equation}
+\begin{aligned}
+U_{\text{sisa}} = \Bigl[ &\left(-U_{\text{teori}} + m_c r_c \cos\Delta\phi\right)^2 \\
+&+ \left(m_c r_c \sin\Delta\phi\right)^2 \Bigr]^{1/2}.
+\end{aligned}
+\label{eq:sisa_unbalance}
+\end{equation}
+
+\subsection{Standar Kualitas ISO 21940-11 dan Ketidakpastian GUM}
+Standar \textbf{ISO 21940-11} mengklasifikasikan kualitas keseimbangan rotor kaku berdasarkan kelas mutu $G$ yang membatasi hasil kali eksentrisitas sisa spesifik dan kecepatan sudut operasi maksimum \cite{iso21940,davila2024}:
+\begin{equation}
+e_{\text{per}} \cdot \omega \le G \quad (\text{mm/s}).
+\label{eq:iso_limit}
+\end{equation}
+Untuk motor industri umum, kipas, dan pompa, standar menetapkan kelas \textbf{G2.5} ($e\omega \le 2{,}5\text{ mm/s}$).
+
+Untuk mengevaluasi keyakinan hasil ukur pada satu titik kecepatan uji berdasarkan model $e = m_{\text{eff}} a_{1\times} / (M H \omega^2) = \prod_i x_i^{p_i}$, metode \textit{Guide to the Expression of Uncertainty in Measurement} (GUM) merumuskan ketidakpastian baku relatif gabungan sebagai \cite{gum2008}:
+\begin{equation}
+\left(\frac{u_c(e)}{e}\right)^2 = \sum_i p_i^2 \left(\frac{u(x_i)}{x_i}\right)^2,
+\label{eq:gum}
+\end{equation}
+di mana pangkat $p_i$ berperan sebagai pengali sensitivitas varians (khususnya $\omega$ masuk dengan pangkat $p_\omega = -2$, sehingga kontribusi varians relatifnya dikalikan $p_\omega^2 = 4$). Untuk memverifikasi asumsi linearitas model pengukuran terhadap propagasi distribusi penuh, panduan \textbf{JCGM 101:2008} merekomendasikan uji silang menggunakan metode simulasi Monte Carlo \cite{jcgm101}.
+
+\section{Metode Simulasi dan Rantai Pengukuran}
+
+Seluruh simulasi dibangun secara modular dalam satu skrip Python (\texttt{src/rotor\_simulation.py}) yang hanya bergantung pada pustaka \texttt{numpy} dan \texttt{matplotlib}, dengan \textit{seed} pembangkit bilangan acak tetap untuk menjamin keterulangan (\textit{reproducibility}).
+
+\begin{table}[!t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\caption{Parameter Geometri Rotor, Dinamika Rig, dan Sensor Virtual}
+\label{tab:params}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}ll@{}}
+\toprule
+\textbf{Parameter Sistem} & \textbf{Nilai} \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Rotor Aluminium 6061}} \\
+Rapat massa ($\rho$) & $2700\text{ kg/m}^3$ \\
+Jari-jari ($R$), ketebalan ($h$) & $100\text{ mm}$, $15\text{ mm}$ \\
+Lubang eksentrik ($r_h$, $d_h$) & $12\text{ mm}$, $60\text{ mm}$ ($\phi=0^\circ$) \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Rig Uji \& Penggerak}} \\
+Torsi motor ($\tau_{\text{motor}}$), gesek ($\tau_f$) & $0{,}65\text{ N}\cdot\text{m}$, $0{,}025\text{ N}\cdot\text{m}$ \\
+Massa getar efektif ($m_{\text{eff}}$) & $2{,}50\text{ kg}$ \\
+Frekuensi alami ($f_n$), redaman ($\zeta$) & $1{,}50\text{ Hz}$, $0{,}15$ \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Akselerometer MEMS Virtual}} \\
+Rentang ukur, resolusi ADC & $\pm 4g$, $16\text{-bit}$ \\
+Laju cuplik ($f_s$), durasi ($T$) & $1000\text{ Hz}$, $2{,}0\text{ s}$ ($\Delta f = 0{,}5\text{ Hz}$) \\
+Bias DC, derau putih ($\sigma_{\text{noise}}$) & $0{,}35\text{ m/s}^2$, $0{,}22\text{ m/s}^2$ \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Alur Rantai Pengukuran Virtual}
+Parameter sistem dirangkum pada Tabel~\ref{tab:params}. Rantai pengukuran disusun dalam lima tahap berurutan:
+\begin{enumerate}
+    \item \textbf{Verifikasi Geometri \& ODE}: Menghitung $M, x_{\text{cm}}, I_O, I_{\text{cm}}$ secara analitik dan mengujinya dengan integrasi numerik 2D pada kisi polar $600 \times 1440$ elemen. Selanjutnya, \eqref{eq:ode_runup} diintegrasikan menggunakan metode RK4 ($\Delta t = 1\text{ ms}$, $t \in [0, 8]\text{ s}$) dan diverifikasi melalui kaidah Simpson komposit pada \eqref{eq:usaha_energi}.
+    \item \textbf{Transduser \& Pengondisian Sinyal Virtual}: Sinyal percepatan disintesis pada tujuh variasi kecepatan ($450$, $600$, $750$, $900$, $1200$, $1500$, dan $1800\text{ RPM}$, masing-masing 3 ulangan, total 21 pengamatan) dengan fluktuasi kecepatan acak $0{,}3\%$, harmonisa gangguan $2\times\text{RPM}$ ($6\%$ dari $a_{1\times} + 0{,}08\text{ m/s}^2$) sebagai representasi \textit{misalignment} ringan, bias DC $0{,}35\text{ m/s}^2$ ($\approx 36\text{ mg}$), derau putih $\sigma = 0{,}22\text{ m/s}^2$, dan kuantisasi ADC 16-bit.
+    \item \textbf{Akuisisi \& Pemrosesan FFT}: Rata-rata sinyal dikurangkan untuk menghilangkan bias DC, diikuti penerapan jendela Hann dan transformasi \texttt{np.fft.rfft} berskala amplitudo satu-sisi $2 / \sum w[n]$. Puncak $a_{1\times}$ pada pita frekuensi nominal dikonversi menjadi gaya terkalibrasi $F_{\text{FFT}} = \allowbreak m_{\text{eff}} a_{1\times} / H(\omega)$. Sebagai pembanding kesalahan sistematis, dihitung pula estimasi naif $F_{\text{RMS}} = \allowbreak m_{\text{eff}}\sqrt{2}\,\text{RMS}(a_{\text{raw}})$ tanpa FFT dan tanpa koreksi bias.
+    \item \textbf{Regresi Kovarians \& \textit{Balancing}}: Seluruh 21 pasangan $(\omega^2, F_{\text{FFT}})$ diregresi linear ($F = U_{\text{ukur}}\omega^2 + F_0$) beserta matriks kovarians untuk mendapatkan $e_{\text{ukur}} \pm u(e)$. Massa koreksi dipasang pada $r_c = 85\text{ mm}$ (di sisi $+x$ luar lubang) dengan pembulatan bengkel $0{,}1\text{ g}$, galat pemasangan $+0{,}08\text{ g}$, dan deviasi sudut $\Delta\phi = 0{,}6^\circ$, lalu seluruh simulasi pengukuran diulang.
+    \item \textbf{Anggaran Ketidakpastian GUM \& Monte Carlo}: Pada titik operasi $1500\text{ RPM}$, ketidakpastian baku relatif instrumen ditetapkan sebesar $u(M)/M = 0{,}15\%$, $u(m_{\text{eff}})/m_{\text{eff}} = 0{,}40\%$, $u(\omega)/\omega = 0{,}35\%$, dan $u(a_{1\times})/a_{1\times} = 0{,}80\%$. Hasil analitik GUM \eqref{eq:gum} diuji silang terhadap simulasi Monte Carlo dengan $N_{\text{MC}} = 10\,000$ penarikan acak Gaussian.
+\end{enumerate}
+
+\section{Hasil dan Pembahasan}
+
+\subsection{Verifikasi Geometri Rotor dan Dinamika \textit{Run-Up}}
+Hasil perhitungan analitik metode massa negatif dan integrasi numerik 2D polar disajikan pada Tabel~\ref{tab:geometry}. Seluruh besaran teoretis berimpit dengan integrasi numerik hingga di bawah $0{,}07\%$, sementara residu identitas teorema Steiner bernilai tepat $0{,}00\text{ kg}\cdot\text{m}^2$ pada presisi \textit{floating-point} ganda.
+
+\begin{table}[!t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\caption{Verifikasi Analitik terhadap Integrasi Numerik Polar 2D}
+\label{tab:geometry}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+\textbf{Besaran} & \textbf{Analitik} & \textbf{Numerik 2D} & \textbf{Galat (\%)} \\
+\midrule
+Massa bersih $M$ (kg) & $1{,}25402$ & $1{,}25401$ & $0{,}0007$ \\
+Pusat massa $x_{\text{cm}}$ (mm) & $-0{,}87662$ & $-0{,}87716$ & $0{,}0614$ \\
+Momen inersia $I_O$ ($\text{g}\cdot\text{m}^2$) & $6{,}29445$ & $6{,}29439$ & $0{,}0009$ \\
+Momen inersia $I_{\text{cm}}$ ($\text{g}\cdot\text{m}^2$) & $6{,}29348$ & --- & --- \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig1_rotor_geometry_runup.pdf}
+\caption{(a) Geometri cakram berlubang eksentrik ($r_h = 12\text{ mm}$, $d_h = 60\text{ mm}$) dengan pergeseran pusat massa $x_{\text{cm}}$ ke arah $-x$ serta posisi massa penyeimbang $m_c$ pada $r_c = 85\text{ mm}$; (b) kurva \textit{run-up} RK4 kecepatan putar (RPM) dan energi kinetik rotasi $K_{\text{rot}}(t)$.}
+\label{fig:geom_runup}
+\end{figure*}
+
+Gambar~\ref{fig:geom_runup}(a) memperlihatkan tata letak fisik cakram, posisi lubang, pusat massa, serta lokasi penempatan massa penyeimbang di area logam pejal luar lubang ($r_c = 85\text{ mm}$). Pada Gambar~\ref{fig:geom_runup}(b), solver RK4 menunjukkan rotor mencapai $98\%$ kecepatan operasi ($1500\text{ RPM}$) dalam waktu $t_{98\%} = 6{,}189\text{ s}$ dengan energi kinetik rotasi akhir $K_{\text{rot}} = 76{,}67\text{ J}$ (daya motor akhir $101{,}45\text{ W}$). Uji konsistensi internal usaha--energi menghasilkan $W_{\text{net}} = 76{,}66929\text{ J}$ terhadap $\Delta K_{\text{rot}} = 76{,}66929\text{ J}$ dengan sisa relatif sebesar $6{,}86 \times 10^{-15}$, membuktikan integritas model dinamika rotasi sebelum tahap akuisisi sensor.
+
+\subsection{Spektrum FFT dan Pengukuran Gaya Sentrifugal}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig2_time_fft_comparison.pdf}
+\caption{Perbandingan getaran rumah bantalan pada $1500\text{ RPM}$ sebelum dan sesudah \textit{balancing}: (a) sinyal percepatan domain waktu terkuantisasi 16-bit; (b) spektrum FFT satu-sisi yang mengisolasi komponen $1\times\text{RPM}$ ($25\text{ Hz}$) dari harmonisa $2\times\text{RPM}$ ($50\text{ Hz}$).}
+\label{fig:time_fft}
+\end{figure*}
+
+\begin{table}[!t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.12}
+\caption{Perbandingan Gaya Teori dan Hasil Ukur pada Berbagai Kecepatan}
+\label{tab:sweep}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}ccccc@{}}
+\toprule
+\textbf{RPM} & \textbf{$F_{\text{teori}}$} & \textbf{$F_{\text{FFT}}$ Awal} & \textbf{$F_{\text{RMS}}$} & \textbf{$F_{\text{FFT}}$ Akhir} \\
+ & \textbf{(N)} & \textbf{(N)} & \textbf{(N)} & \textbf{(N)} \\
+\midrule
+450  & $2{,}441$  & $2{,}441 \pm 0{,}011$  & $2{,}950$  & $0{,}042 \pm 0{,}014$ \\
+600  & $4{,}340$  & $4{,}323 \pm 0{,}046$  & $4{,}685$  & $0{,}056 \pm 0{,}009$ \\
+750  & $6{,}781$  & $6{,}744 \pm 0{,}054$  & $7{,}045$  & $0{,}064 \pm 0{,}038$ \\
+900  & $9{,}765$  & $9{,}699 \pm 0{,}183$  & $9{,}986$  & $0{,}134 \pm 0{,}022$ \\
+1200 & $17{,}360$ & $17{,}315 \pm 0{,}050$ & $17{,}576$ & $0{,}199 \pm 0{,}021$ \\
+1500 & $27{,}124$ & $26{,}997 \pm 0{,}147$ & $27{,}341$ & $0{,}303 \pm 0{,}023$ \\
+1800 & $39{,}059$ & $38{,}644 \pm 0{,}454$ & $39{,}237$ & $0{,}390 \pm 0{,}026$ \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Sinyal domain waktu dan spektrum FFT pada kondisi operasi $1500\text{ RPM}$ ($f = 25\text{ Hz}$) ditunjukkan pada Gambar~\ref{fig:time_fft}. Sebelum \textit{balancing}, spektrum FFT secara tegas memisahkan puncak $1\times\text{RPM}$ sebesar $10{,}89\text{ m/s}^2$ (rata-rata 3 ulangan $10{,}836\text{ m/s}^2$) dari puncak gangguan $2\times\text{RPM}$ di $50\text{ Hz}$ serta menolak komponen bias DC pada $0\text{ Hz}$.
+
+Data lengkap tujuh variasi putaran pada Tabel~\ref{tab:sweep} dan Gambar~\ref{fig:regression}(a) memperlihatkan kesesuaian erat antara kurva teoretis dengan $F_{\text{FFT}}$ terkalibrasi $H(\omega)$. Sebaliknya, perhitungan naif berbasis RMS sinyal mentah ($F_{\text{RMS}}$) menampakkan bias positif sistematis di seluruh rentang kecepatan---mencapai $+20{,}9\%$ pada $450\text{ RPM}$ ($2{,}950\text{ N}$ dibanding teori $2{,}441\text{ N}$)---akibat ikut terjumlahkannya offset DC $0{,}35\text{ m/s}^2$, derau pita lebar, dan harmonisa $2\times\text{RPM}$. Temuan ini sejalan dengan kajian diagnostik sensor MEMS dan ekstraksi fitur getaran \cite{fidali2024,sanchez2024} yang menegaskan bahwa isolasi spektral pita sempit dan penghapusan bias nol wajib dilakukan dalam rantai pengukuran berbasis MEMS.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig3_regression_force_omega2.pdf}
+\caption{(a) Ketergantungan kuadratik gaya sentrifugal terhadap RPM (teori, FFT terkalibrasi, RMS mentah, dan sesudah \textit{balancing}); (b) regresi linear $F_{\text{FFT}}$ terhadap $\omega^2$ dengan koefisien determinasi $R^2 = 0{,}99981$.}
+\label{fig:regression}
+\end{figure*}
+
+Regresi linear pada Gambar~\ref{fig:regression}(b) menghasilkan kemiringan ketidakseimbangan terukur $U_{\text{ukur}} = (1{,}0887 \pm 0{,}0034)\text{ g}\cdot\text{m}$ dengan titik potong $F_0 = (0{,}047 \pm 0{,}061)\text{ N}$ yang mencakup nol secara statistik, serta koefisien determinasi $R^2 = 0{,}99981$. Dari kemiringan tersebut diperoleh eksentrisitas terukur:
+\begin{equation*}
+e_{\text{ukur}} = (0{,}8681 \pm 0{,}0027)\text{ mm},
+\end{equation*}
+yang hanya berselisih $-0{,}97\%$ terhadap nilai teoretis $e_{\text{teori}} = 0{,}87662\text{ mm}$ (selisih kecil ini terutama berasal dari sedikit pelemahan jendela Hann ketika fluktuasi RPM menggeser puncak sedikit dari pusat \textit{bin} FFT).
+
+\subsection{Evaluasi ISO 21940-11 dan Efektivitas \textit{Single-Plane Balancing}}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig4_iso21940_balancing.pdf}
+\caption{Pemetaan kualitas keseimbangan rotor terhadap kurva batas ISO 21940-11 (G16, G6.3, dan G2.5) sebelum dan sesudah pemasangan massa penyeimbang.}
+\label{fig:iso21940}
+\end{figure}
+
+Berdasarkan $U_{\text{ukur}}$, \eqref{eq:massa_penyeimbang} memberikan massa koreksi ideal $m_{c,\text{ideal}} = 12{,}808\text{ g}$ pada jari-jari $r_c = 85\text{ mm}$. Dengan memodelkan toleransi bengkel nyata ($m_{c,\text{pasang}} = 12{,}880\text{ g}$, galat sudut $\Delta\phi = 0{,}6^\circ$), eksentrisitas sisa teoretis turun drastis menjadi $e_{\text{sisa,teori}} = 0{,}00984\text{ mm}$. Simulasi ulang sensor MEMS pada kondisi seimbang menghasilkan $e_{\text{sisa,ukur}} = (0{,}00867 \pm 0{,}00038)\text{ mm}$ dan menurunkan percepatan getaran $1\times\text{RPM}$ di $1500\text{ RPM}$ dari $10{,}836\text{ m/s}^2$ menjadi $0{,}122\text{ m/s}^2$ (reduksi \textbf{$98{,}88\%$}).
+
+Evaluasi standar ISO 21940-11 pada Gambar~\ref{fig:iso21940} dan Tabel~\ref{tab:balancing} membuktikan bahwa rotor awal berada jauh di atas ambang batas G16 maupun G2.5 dengan indeks $e\omega = 136{,}37\text{ mm/s}$ pada $1500\text{ RPM}$. Setelah \textit{single-plane balancing}, nilai operasi turun dua orde besaran menjadi $1{,}36\text{ mm/s}$ (teori sisa $1{,}55\text{ mm/s}$), sehingga lolos dengan margin aman di bawah batas maksimum kelas \textbf{G2.5} ($2{,}50\text{ mm/s}$).
+
+\begin{table}[!t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\caption{Ringkasan Kinerja \textit{Balancing} pada Titik Operasi $1500\text{ RPM}$}
+\label{tab:balancing}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcc@{}}
+\toprule
+\textbf{Metrik Evaluasi} & \textbf{Sebelum} & \textbf{Sesudah} \\
+\midrule
+Eksentrisitas ukur $e$ (mm) & $0{,}8681 \pm 0{,}0027$ & $0{,}0087 \pm 0{,}0004$ \\
+Amplitudo $a_{1\times}$ ($\text{m/s}^2$) & $10{,}836$ & $0{,}122$ ($-98{,}88\%$) \\
+Indeks ISO $e\omega$ (mm/s) & $136{,}37$ & $1{,}36$ \\
+Status ISO 21940-11 G2.5 & \textbf{TIDAK LOLOS} & \textbf{LOLOS} ($\le 2{,}50$) \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Anggaran Ketidakpastian GUM dan Validasi Monte Carlo}
+
+\begin{table}[!t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\caption{Anggaran Ketidakpastian GUM untuk $e$ pada $1500\text{ RPM}$}
+\label{tab:gum}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+\textbf{Besaran Masukan} & \textbf{$u_{\text{rel}}$ (\%)} & \textbf{$p_i$} & \textbf{Sumbangan (\%)} \\
+\midrule
+Amplitudo FFT ($a_{1\times}$) & $0{,}80$ & $+1$ & $48{,}76$ \\
+Kecepatan sudut ($\omega$) & $0{,}35$ & $-2$ & $37{,}33$ \\
+Massa efektif rig ($m_{\text{eff}}$) & $0{,}40$ & $+1$ & $12{,}19$ \\
+Massa rotor ($M$) & $0{,}15$ & $-1$ & $1{,}71$ \\
+\midrule
+\textbf{Gabungan ($u_c/e$)} & \textbf{$1{,}15$} & --- & \textbf{$100{,}00$} \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig5_uncertainty_budget.pdf}
+\caption{(a) Kontribusi varians masing-masing besaran ukur dalam anggaran ketidakpastian GUM pada $1500\text{ RPM}$; (b) validasi distribusi Monte Carlo ($N = 10\,000$) terhadap kurva normal GUM dan garis referensi teoretis $e_{\text{teori}}$.}
+\label{fig:gum_mc}
+\end{figure*}
+
+Rincian anggaran ketidakpastian GUM pada titik tunggal $1500\text{ RPM}$ ditampilkan pada Tabel~\ref{tab:gum} dan Gambar~\ref{fig:gum_mc}(a). Hasil analitik memberikan $e = (0{,}8766 \pm 0{,}0100)\text{ mm}$ ($u_{\text{rel}} = 1{,}15\%$). Terlihat sebuah temuan khas instrumentasi: meskipun ketidakpastian relatif pengukuran putaran $\omega$ ($0{,}35\%$) lebih kecil daripada ketidakpastian massa efektif $m_{\text{eff}}$ ($0{,}40\%$), besaran $\omega$ justru menyumbang $37{,}33\%$ varians total ($3\times$ lipat lebih besar dari $m_{\text{eff}}$) karena masuk secara kuadratik ($p_\omega^2 = 4$). Dengan demikian, peningkatan ketelitian takometer/\textit{encoder} serta kalibrasi sensitivitas akselerometer MEMS ($48{,}76\%$) merupakan prioritas utama untuk menekan ketidakpastian pengukuran.
+
+Pada Gambar~\ref{fig:gum_mc}(b), simulasi Monte Carlo sebanyak $10\,000$ iterasi sesuai prosedur JCGM 101:2008 \cite{jcgm101} menghasilkan rata-rata $0{,}8765\text{ mm}$ dan simpangan baku $0{,}0101\text{ mm}$ (interval kepercayaan $95\%$: $[0{,}8570,\,0{,}8964]\text{ mm}$), yang bersesuaian erat dengan model analitik GUM (selisih simpangan baku hanya $0{,}81\%$) sekaligus mengurung nilai teoretis $e_{\text{teori}} = 0{,}87662\text{ mm}$ tepat di pusat distribusi.
+
+\section{Kesimpulan}
+
+Simulasi komputasi berbasis Python untuk diagnostik ketidakseimbangan dan \textit{single-plane balancing} rotor cakram berlubang telah berhasil dibangun dan divalidasi sepanjang rantai pengukurannya. Model analitik metode massa negatif dan teorema Steiner ($M = 1{,}25402\text{ kg}$, $e_{\text{teori}} = 0{,}87662\text{ mm}$, $I_O = 6{,}29445 \times 10^{-3}\text{ kg}\cdot\text{m}^2$) terverifikasi oleh integrasi numerik 2D polar dengan galat $< 0{,}07\%$, sedangkan simulasi \textit{run-up} RK4 memenuhi neraca usaha--energi dengan sisa relatif $6{,}86 \times 10^{-15}$. Pengolahan sinyal akselerometer MEMS virtual menggunakan penghapusan bias DC, jendela Hann, dan FFT terkalibrasi fungsi alih rig menghasilkan $e_{\text{ukur}} = (0{,}8681 \pm 0{,}0027)\text{ mm}$ ($R^2 = 0{,}99981$; selisih $-0{,}97\%$ dari teori) sekaligus membuktikan bahwa pengukuran RMS tanpa FFT menimbulkan bias sistematis hingga $+20{,}9\%$ pada kecepatan rendah. Penerapan massa koreksi $12{,}88\text{ g}$ pada $r_c = 85\text{ mm}$ mereduksi getaran $1500\text{ RPM}$ sebesar $98{,}88\%$ dan menurunkan indeks ISO 21940-11 dari $136{,}37\text{ mm/s}$ menjadi $1{,}36\text{ mm/s}$ sehingga lolos kelas kualitas G2.5 ($\le 2{,}50\text{ mm/s}$). Terakhir, analisis GUM ($u_{\text{rel}} = 1{,}15\%$) yang tervalidasi oleh simulasi Monte Carlo menegaskan dominasi amplitudo FFT ($48{,}76\%$) dan kecepatan sudut kuadratik ($37{,}33\%$) dalam total anggaran ketidakpastian.
+
+\section*{Declaration of Generative AI and AI-Assisted Technologies in the Writing Process}
+
+Selama penyusunan karya ini, penulis memanfaatkan teknologi kecerdasan buatan generatif (\textit{generative AI}) untuk membantu penataan struktur skrip simulasi Python. Setelah menggunakan alat bantu tersebut, penulis meninjau ulang seluruh penurunan matematis, memeriksa ketepatan algoritma dan hasil komputasi secara mandiri, menyunting konten sesuai kebutuhan, dan bertanggung jawab penuh atas seluruh isi publikasi ini.
+
+\balance
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
